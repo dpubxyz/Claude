@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Canvas Chronicles — An Interactive Ebook</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #1a1a2e;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Georgia', serif;
+      overflow: hidden;
+    }
+
+    h1 {
+      color: #e0c88a;
+      font-size: 1.1rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+      opacity: 0.85;
+    }
+
+    #book-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    canvas {
+      border-radius: 4px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.05);
+      cursor: default;
+    }
+
+    .nav-btn {
+      background: rgba(224, 200, 138, 0.15);
+      border: 1px solid rgba(224, 200, 138, 0.4);
+      color: #e0c88a;
+      font-size: 1.4rem;
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.15s;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .nav-btn:hover { background: rgba(224,200,138,0.3); transform: scale(1.08); }
+    .nav-btn:active { transform: scale(0.95); }
+    .nav-btn:disabled { opacity: 0.2; cursor: default; transform: none; }
+
+    #controls {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    #page-indicator {
+      color: rgba(224,200,138,0.7);
+      font-size: 0.82rem;
+      letter-spacing: 2px;
+      min-width: 90px;
+      text-align: center;
+    }
+
+    #toc-toggle {
+      background: rgba(224,200,138,0.1);
+      border: 1px solid rgba(224,200,138,0.3);
+      color: #e0c88a;
+      font-size: 0.75rem;
+      padding: 6px 14px;
+      border-radius: 3px;
+      cursor: pointer;
+      letter-spacing: 1px;
+      transition: background 0.2s;
+    }
+    #toc-toggle:hover { background: rgba(224,200,138,0.25); }
+
+    #toc-panel {
+      position: absolute;
+      top: 0; left: 80px;
+      background: #16213e;
+      border: 1px solid rgba(224,200,138,0.25);
+      border-radius: 6px;
+      padding: 20px;
+      min-width: 220px;
+      z-index: 10;
+      display: none;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+    }
+    #toc-panel h3 {
+      color: #e0c88a;
+      font-size: 0.85rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      border-bottom: 1px solid rgba(224,200,138,0.2);
+      padding-bottom: 10px;
+    }
+    #toc-panel ul { list-style: none; }
+    #toc-panel li {
+      padding: 7px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+    #toc-panel li a {
+      color: rgba(224,200,138,0.75);
+      text-decoration: none;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    #toc-panel li a:hover { color: #e0c88a; }
+    #toc-panel li .chapter-num {
+      color: rgba(224,200,138,0.35);
+      font-size: 0.7rem;
+      margin-right: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<h1>The Canvas Chronicles</h1>
+
+<div id="book-wrapper">
+  <canvas id="ebook" width="640" height="480"></canvas>
+
+  <div id="toc-panel">
+    <h3>Contents</h3>
+    <ul id="toc-list"></ul>
+  </div>
+</div>
+
+<div id="controls">
+  <button class="nav-btn" id="btn-prev">&#8592;</button>
+  <span id="page-indicator">Page 1 / 1</span>
+  <button class="nav-btn" id="btn-next">&#8594;</button>
+  <button id="toc-toggle">CONTENTS</button>
+</div>
+
+<script>
+// ─── Book Content ────────────────────────────────────────────────────────────
+const BOOK = {
+  title: "The Canvas Chronicles",
+  subtitle: "A Journey Through Digital Worlds",
+  author: "A. I. Author",
+  pages: [
+    // Cover
+    {
+      type: "cover",
+      title: "The Canvas Chronicles",
+      subtitle: "A Journey Through Digital Worlds",
+      author: "A. I. Author",
+      year: "2026"
+    },
+    // TOC page
+    {
+      type: "toc",
+      chapter: null,
+      heading: "Table of Contents",
+      entries: [
+        { label: "Preface", page: 3 },
+        { label: "Chapter I — The Blank Canvas", page: 4 },
+        { label: "Chapter II — Shapes & Shadows", page: 6 },
+        { label: "Chapter III — Color Theory", page: 8 },
+        { label: "Chapter IV — Motion & Time", page: 10 },
+        { label: "Chapter V — The Digital Canvas", page: 12 },
+        { label: "Epilogue", page: 14 },
+      ]
+    },
+    // Preface
+    {
+      type: "text",
+      chapter: "Preface",
+      heading: "Preface",
+      body: [
+        "Every great work begins with a blank canvas — a void full of possibility. Whether you are an artist, a programmer, a writer, or simply a curious mind, you have stood before that emptiness and felt both the weight of potential and the sting of uncertainty.",
+        "This book is about bridging that gap. It is about understanding the fundamental principles that transform nothing into something beautiful, something meaningful, something that resonates.",
+        "The pages that follow explore the language of visual creation: from the geometry of form to the philosophy of color, from the mechanics of motion to the poetry of stillness. These are lessons drawn from centuries of artistic tradition and decades of digital innovation.",
+        "Read slowly. Pause often. Let the ideas settle like pigment into canvas.",
+      ]
+    },
+    // Chapter I p1
+    {
+      type: "chapter-start",
+      chapter: "Chapter I",
+      heading: "The Blank Canvas",
+      intro: "In the beginning, there is nothing. And nothing, properly understood, is the most terrifying and exhilarating thing in the universe.",
+      pullquote: "\"The painter has the Universe in his mind and hands.\" — Leonardo da Vinci"
+    },
+    // Chapter I p2
+    {
+      type: "text",
+      chapter: "Chapter I",
+      heading: "The Blank Canvas",
+      body: [
+        "Artists across cultures have developed rituals for confronting blankness. The Japanese ink master breathes deeply before the first brushstroke. The Renaissance painter stretched linen with methodical care. The digital artist opens a new document and pauses before clicking.",
+        "These rituals are not superstition — they are preparation. They create a psychological boundary between the ordinary world and the creative act. They signal to the mind: something important is about to happen.",
+        "What follows blankness is intention. Intention is not the same as a plan. A plan is rigid; intention is directional. The painter with intention knows roughly where they are going but remains open to discovery along the way.",
+        "The canvas does not judge. It accepts every mark and every absence of mark with equal equanimity. This is its gift and its challenge.",
+      ]
+    },
+    // Chapter II p1
+    {
+      type: "chapter-start",
+      chapter: "Chapter II",
+      heading: "Shapes & Shadows",
+      intro: "Reality is made of shapes. The eye perceives edges. The mind constructs objects. Understanding this process is the foundation of visual fluency.",
+      pullquote: "\"Drawing is the honesty of art.\" — Jean-Auguste-Dominique Ingres"
+    },
+    // Chapter II p2
+    {
+      type: "text",
+      chapter: "Chapter II",
+      heading: "Shapes & Shadows",
+      body: [
+        "The three primitive shapes — the circle, the square, and the triangle — underlie every form in nature and design. The circle suggests completeness and continuity. The square implies stability and order. The triangle communicates tension and direction.",
+        "Shadow is shape's silent partner. Without shadow, form is flat, decorative, weightless. Shadow gives mass. It connects objects to the ground. It reveals the light source and, through it, the time of day, the mood, the story.",
+        "Rembrandt understood shadow as a narrative device. His figures emerge from darkness not to be seen, but to be felt. The shadow creates mystery; the highlighted face creates intimacy. Together they produce drama.",
+        "Learn to see shadow not as the absence of light but as a presence of its own — a secondary landscape layered upon the primary one.",
+      ]
+    },
+    // Chapter III p1
+    {
+      type: "chapter-start",
+      chapter: "Chapter III",
+      heading: "Color Theory",
+      intro: "Color is not decoration. Color is meaning. Color is emotion. Color is the first language the eye speaks before the mind has time to translate.",
+      pullquote: "\"Color is a power which directly influences the soul.\" — Wassily Kandinsky"
+    },
+    // Chapter III p2
+    {
+      type: "text",
+      chapter: "Chapter III",
+      heading: "Color Theory",
+      body: [
+        "The color wheel is one of humanity's most elegant abstractions. It maps an infinite spectrum onto a finite circle, revealing relationships: complementary colors sit opposite each other; analogous colors cluster together; triadic colors form equilateral triangles.",
+        "Warm colors — reds, oranges, yellows — advance toward the viewer. Cool colors — blues, greens, purples — recede. This property, called simultaneous contrast, can be exploited to create depth on a perfectly flat surface.",
+        "Saturation and value matter as much as hue. A highly saturated color in a field of desaturated tones becomes a focal point. A light value against dark creates contrast; equal values create harmony. Mastering these variables gives the artist tremendous expressive control.",
+        "Study the Impressionists. They discovered that shadows are not brown or gray — they are the complement of the light that creates them. This insight transformed Western painting.",
+      ]
+    },
+    // Chapter IV p1
+    {
+      type: "chapter-start",
+      chapter: "Chapter IV",
+      heading: "Motion & Time",
+      intro: "A still image is a frozen moment, but the best still images contain the ghost of motion — the suggestion of what just happened and what is about to happen.",
+      pullquote: "\"Art is not what you see, but what you make others see.\" — Edgar Degas"
+    },
+    // Chapter IV p2
+    {
+      type: "text",
+      chapter: "Chapter IV",
+      heading: "Motion & Time",
+      body: [
+        "Degas studied horses and dancers because they embodied the problem of capturing motion in stillness. He used diagonal compositions, cropped edges, and unusual viewpoints — all techniques borrowed from the emerging art of photography — to make his images feel caught rather than posed.",
+        "In digital art, motion becomes literal. Animation allows the artist to unfold time deliberately. The animator's greatest tool is not speed but anticipation — the preparation before an action that makes the action feel inevitable.",
+        "Easing curves transform mechanical motion into organic motion. A ball that moves at constant velocity feels robotic. A ball that accelerates from rest, moves quickly, and decelerates to a stop feels alive. This principle applies to every animated element: menus, characters, cameras.",
+        "Time is the invisible dimension of all visual art. Even a static painting contains time: the time the eye takes to travel across its surface, the narrative time implied by the depicted scene.",
+      ]
+    },
+    // Chapter V p1
+    {
+      type: "chapter-start",
+      chapter: "Chapter V",
+      heading: "The Digital Canvas",
+      intro: "The screen is the canvas of our era. It is infinite in resolution, infinite in color, and never truly finished — always ready to be changed, versioned, undone.",
+      pullquote: "\"The computer is a bicycle for our minds.\" — Steve Jobs"
+    },
+    // Chapter V p2
+    {
+      type: "text",
+      chapter: "Chapter V",
+      heading: "The Digital Canvas",
+      body: [
+        "The HTML Canvas API exemplifies digital creativity: a coordinate grid, drawing commands, and the full power of computation behind every pixel. With a few hundred lines of code, this very ebook was drawn — text, decoration, and all.",
+        "Digital tools have democratized creation. Skills that once required years of apprenticeship can now be approximated with the right software. But this democratization comes with a risk: the tool can become a substitute for understanding.",
+        "The best digital creators bring traditional literacy to digital tools. They understand perspective because they have drawn from life. They understand color because they have mixed paint. They understand composition because they have spent hours in museums looking.",
+        "The digital canvas is not the end of the journey — it is the latest chapter. Every generation has found new surfaces to work on: cave walls, papyrus, stretched linen, photographic film, screens. The surface changes; the human impulse to mark it does not.",
+      ]
+    },
+    // Epilogue
+    {
+      type: "text",
+      chapter: "Epilogue",
+      heading: "Epilogue",
+      body: [
+        "You have reached the final page. The canvas before you is slightly less blank than when you began — filled now with ideas, questions, and perhaps a new way of seeing.",
+        "Take what resonates. Leave what does not. Return when the moment is right. Books, like all creative works, reveal different things at different times in a reader's life.",
+        "The most important thing you can do after reading about creation is to create. Pick up whatever tool is nearest — a pencil, a brush, a keyboard — and make a mark. Let that mark lead to another.",
+        "The blank canvas is waiting.",
+      ]
+    },
+    // Back cover
+    {
+      type: "back-cover",
+      blurb: "\"A luminous exploration of the principles that unite art across centuries and mediums. From cave paintings to canvas APIs, this book reminds us that creativity is humanity's oldest and most essential technology.\"",
+      attribution: "— The Digital Arts Review",
+      isbn: "978-0-00-000000-0"
+    }
+  ]
+};
+
+// ─── Renderer ─────────────────────────────────────────────────────────────────
+const canvas = document.getElementById("ebook");
+const ctx    = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+
+let currentPage = 0;
+const totalPages = BOOK.pages.length;
+
+// Palette
+const P = {
+  bg:       "#fdf6e3",
+  bgDark:   "#f0e6cc",
+  text:     "#2c2416",
+  textMid:  "#5a4a30",
+  textLight:"#9a8060",
+  gold:     "#b8860b",
+  goldLight:"#d4a843",
+  red:      "#8b1a1a",
+  blue:     "#1a3a5c",
+  rule:     "rgba(184,134,11,0.4)",
+};
+
+// ─── Drawing helpers ──────────────────────────────────────────────────────────
+
+function drawPage(pg) {
+  const data = BOOK.pages[pg];
+  ctx.clearRect(0, 0, W, H);
+
+  if      (data.type === "cover")        drawCover(data);
+  else if (data.type === "toc")          drawTOC(data);
+  else if (data.type === "chapter-start") drawChapterStart(data);
+  else if (data.type === "text")         drawTextPage(data);
+  else if (data.type === "back-cover")   drawBackCover(data);
+
+  drawPageChrome(pg);
+}
+
+function paperGradient() {
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0,   "#fef9ef");
+  g.addColorStop(0.4, P.bg);
+  g.addColorStop(1,   "#ede0c4");
+  return g;
+}
+
+function drawPageBg() {
+  ctx.fillStyle = paperGradient();
+  ctx.fillRect(0, 0, W, H);
+  // subtle texture lines
+  ctx.strokeStyle = "rgba(180,150,80,0.04)";
+  ctx.lineWidth = 1;
+  for (let y = 20; y < H; y += 22) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  // Binding edge shadow
+  const bs = ctx.createLinearGradient(0, 0, 18, 0);
+  bs.addColorStop(0, "rgba(0,0,0,0.12)");
+  bs.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = bs;
+  ctx.fillRect(0, 0, 18, H);
+}
+
+function drawPageChrome(pg) {
+  // Top rule
+  ctx.strokeStyle = P.rule;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(36, 28); ctx.lineTo(W-36, 28); ctx.stroke();
+  // Bottom rule
+  ctx.beginPath(); ctx.moveTo(36, H-28); ctx.lineTo(W-36, H-28); ctx.stroke();
+
+  // Running header (not on cover/back)
+  const d = BOOK.pages[pg];
+  if (d.type !== "cover" && d.type !== "back-cover") {
+    ctx.font = "italic 11px Georgia";
+    ctx.fillStyle = P.textLight;
+    ctx.textAlign = "left";
+    ctx.fillText(BOOK.title.toUpperCase(), 40, 22);
+    if (d.chapter) {
+      ctx.textAlign = "right";
+      ctx.fillText(d.chapter, W-40, 22);
+    }
+    ctx.textAlign = "center";
+  }
+
+  // Page number
+  if (d.type !== "cover" && d.type !== "back-cover") {
+    ctx.font = "11px Georgia";
+    ctx.fillStyle = P.textLight;
+    ctx.textAlign = "center";
+    ctx.fillText(String(pg), W/2, H - 14);
+  }
+}
+
+// ── Wrap text ─────────────────────────────────────────────────────────────────
+function wrapText(text, x, y, maxWidth, lineH) {
+  const words = text.split(" ");
+  let line = "";
+  let rows = [];
+  for (let i = 0; i < words.length; i++) {
+    const testLine = line + (line ? " " : "") + words[i];
+    if (ctx.measureText(testLine).width > maxWidth && line) {
+      rows.push(line);
+      line = words[i];
+    } else {
+      line = testLine;
+    }
+  }
+  rows.push(line);
+  rows.forEach((r, idx) => {
+    ctx.fillText(r, x, y + idx * lineH);
+  });
+  return rows.length;
+}
+
+// ─── Cover ────────────────────────────────────────────────────────────────────
+function drawCover(d) {
+  // Background — deep indigo
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#0f1535");
+  bg.addColorStop(1, "#1a0a2e");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Decorative circles
+  drawConcentricCircles(W/2, H*0.42, 190);
+
+  // Gold top border
+  ctx.strokeStyle = P.goldLight;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(24, 24, W-48, H-48);
+  ctx.strokeStyle = "rgba(212,168,67,0.25)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(30, 30, W-60, H-60);
+
+  // Corner ornaments
+  drawCornersOrnament(24, 24, W-48, H-48);
+
+  // Title
+  ctx.textAlign = "center";
+  ctx.fillStyle = P.goldLight;
+  ctx.font = "bold 36px Georgia";
+  ctx.fillText("The Canvas", W/2, 130);
+  ctx.fillText("Chronicles", W/2, 172);
+
+  // Subtitle
+  ctx.fillStyle = "rgba(212,168,67,0.65)";
+  ctx.font = "italic 15px Georgia";
+  ctx.fillText(d.subtitle, W/2, 210);
+
+  // Rule below title
+  ctx.strokeStyle = P.goldLight;
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(W/2-80, 226); ctx.lineTo(W/2+80, 226); ctx.stroke();
+
+  // Author
+  ctx.fillStyle = "rgba(212,168,67,0.5)";
+  ctx.font = "13px Georgia";
+  ctx.fillText("by " + d.author, W/2, H - 58);
+
+  ctx.fillStyle = "rgba(212,168,67,0.3)";
+  ctx.font = "11px Georgia";
+  ctx.fillText(d.year, W/2, H - 40);
+}
+
+function drawConcentricCircles(cx, cy, maxR) {
+  for (let r = maxR; r > 10; r -= 22) {
+    const alpha = 0.03 + (maxR - r) / maxR * 0.08;
+    ctx.strokeStyle = `rgba(212,168,67,${alpha})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Small star-like center
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const x1 = cx + Math.cos(angle) * 6;
+    const y1 = cy + Math.sin(angle) * 6;
+    const x2 = cx + Math.cos(angle) * 26;
+    const y2 = cy + Math.sin(angle) * 26;
+    ctx.strokeStyle = "rgba(212,168,67,0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  }
+  // Open book icon
+  drawOpenBook(cx, cy);
+}
+
+function drawOpenBook(cx, cy) {
+  const w = 64, h = 44, spine = 5;
+  ctx.strokeStyle = "rgba(212,168,67,0.6)";
+  ctx.lineWidth = 1.5;
+  // Left page
+  ctx.beginPath();
+  ctx.moveTo(cx - spine, cy - h/2);
+  ctx.bezierCurveTo(cx - w*0.9, cy - h*0.4, cx - w, cy + h*0.1, cx - spine, cy + h/2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - spine, cy - h/2);
+  ctx.lineTo(cx - w*0.8, cy - h/2);
+  ctx.bezierCurveTo(cx - w, cy - h*0.3, cx - w, cy + h*0.1, cx - w*0.8, cy + h/2);
+  ctx.lineTo(cx - spine, cy + h/2);
+  ctx.strokeStyle = "rgba(212,168,67,0.3)";
+  ctx.stroke();
+  // Right page (mirror)
+  ctx.beginPath();
+  ctx.moveTo(cx + spine, cy - h/2);
+  ctx.bezierCurveTo(cx + w*0.9, cy - h*0.4, cx + w, cy + h*0.1, cx + spine, cy + h/2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx + spine, cy - h/2);
+  ctx.lineTo(cx + w*0.8, cy - h/2);
+  ctx.bezierCurveTo(cx + w, cy - h*0.3, cx + w, cy + h*0.1, cx + w*0.8, cy + h/2);
+  ctx.lineTo(cx + spine, cy + h/2);
+  ctx.strokeStyle = "rgba(212,168,67,0.3)";
+  ctx.stroke();
+  // Spine line
+  ctx.strokeStyle = "rgba(212,168,67,0.6)";
+  ctx.beginPath(); ctx.moveTo(cx, cy - h/2 - 4); ctx.lineTo(cx, cy + h/2 + 4); ctx.stroke();
+  // Text lines on left page
+  for (let i = 0; i < 5; i++) {
+    const ly = cy - h*0.25 + i * 10;
+    ctx.strokeStyle = "rgba(212,168,67,0.2)";
+    ctx.beginPath();
+    ctx.moveTo(cx - spine - 8, ly);
+    ctx.lineTo(cx - spine - 8 - (28 - i * 3), ly);
+    ctx.stroke();
+  }
+  // Text lines on right page
+  for (let i = 0; i < 5; i++) {
+    const ly = cy - h*0.25 + i * 10;
+    ctx.strokeStyle = "rgba(212,168,67,0.2)";
+    ctx.beginPath();
+    ctx.moveTo(cx + spine + 8, ly);
+    ctx.lineTo(cx + spine + 8 + (28 - i * 3), ly);
+    ctx.stroke();
+  }
+}
+
+function drawCornersOrnament(x, y, w, h) {
+  const size = 16;
+  const corners = [
+    [x, y, 1, 1], [x+w, y, -1, 1], [x, y+h, 1, -1], [x+w, y+h, -1, -1]
+  ];
+  corners.forEach(([cx, cy, dx, dy]) => {
+    ctx.strokeStyle = P.goldLight;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + dx*size, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + dy*size);
+    ctx.stroke();
+    ctx.fillStyle = P.goldLight;
+    ctx.beginPath();
+    ctx.arc(cx + dx*4, cy + dy*4, 2, 0, Math.PI*2);
+    ctx.fill();
+  });
+}
+
+// ─── TOC ─────────────────────────────────────────────────────────────────────
+function drawTOC(d) {
+  drawPageBg();
+  ctx.textAlign = "center";
+
+  // Heading ornament
+  drawSmallOrnament(W/2, 56);
+
+  ctx.fillStyle = P.gold;
+  ctx.font = "bold 22px Georgia";
+  ctx.fillText(d.heading, W/2, 85);
+
+  ctx.strokeStyle = P.rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(80, 96); ctx.lineTo(W-80, 96); ctx.stroke();
+
+  let y = 128;
+  d.entries.forEach((entry, i) => {
+    const isChapter = entry.label.startsWith("Chapter");
+
+    ctx.font = isChapter ? "14px Georgia" : "italic 13px Georgia";
+    ctx.fillStyle = isChapter ? P.text : P.textMid;
+    ctx.textAlign = "left";
+    ctx.fillText(entry.label, 80, y);
+
+    // Dot leaders
+    ctx.fillStyle = P.textLight;
+    ctx.font = "11px Georgia";
+    const labelW = ctx.measureText(entry.label).width;
+    const pageStr = String(entry.page);
+    const pageW = ctx.measureText(pageStr).width;
+    const dotsStart = 80 + labelW + 8;
+    const dotsEnd = W - 80 - pageW - 8;
+    ctx.fillStyle = "rgba(160,120,60,0.3)";
+    for (let dx = dotsStart; dx < dotsEnd; dx += 7) {
+      ctx.fillRect(dx, y - 2, 2, 2);
+    }
+    ctx.fillStyle = P.textMid;
+    ctx.textAlign = "right";
+    ctx.font = "12px Georgia";
+    ctx.fillText(pageStr, W-80, y);
+
+    y += isChapter ? 26 : 22;
+    if (i < d.entries.length - 1 && isChapter) {
+      ctx.strokeStyle = "rgba(160,120,60,0.1)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(80, y - 10); ctx.lineTo(W-80, y-10); ctx.stroke();
+    }
+  });
+}
+
+function drawSmallOrnament(cx, cy) {
+  ctx.strokeStyle = P.rule;
+  ctx.lineWidth = 1;
+  const w = 60;
+  ctx.beginPath(); ctx.moveTo(cx - w, cy); ctx.lineTo(cx - 10, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx + 10, cy); ctx.lineTo(cx + w, cy); ctx.stroke();
+  ctx.fillStyle = P.goldLight;
+  ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx - 12, cy, 1.5, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 12, cy, 1.5, 0, Math.PI*2); ctx.fill();
+}
+
+// ─── Chapter Start ────────────────────────────────────────────────────────────
+function drawChapterStart(d) {
+  drawPageBg();
+
+  // Top decorative band
+  const band = ctx.createLinearGradient(0, 0, 0, 130);
+  band.addColorStop(0, "rgba(184,134,11,0.18)");
+  band.addColorStop(1, "rgba(184,134,11,0)");
+  ctx.fillStyle = band;
+  ctx.fillRect(0, 36, W, 130);
+
+  ctx.textAlign = "center";
+
+  // Chapter label
+  ctx.fillStyle = P.gold;
+  ctx.font = "bold 11px Georgia";
+  ctx.letterSpacing = "3px";
+  ctx.fillText(d.chapter.toUpperCase(), W/2, 68);
+
+  // Rule + ornament
+  ctx.strokeStyle = P.rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(60, 78); ctx.lineTo(W-60, 78); ctx.stroke();
+  drawSmallOrnament(W/2, 89);
+
+  // Chapter title
+  ctx.fillStyle = P.text;
+  ctx.font = "bold 28px Georgia";
+  ctx.fillText(d.heading, W/2, 124);
+
+  // Rule below
+  ctx.strokeStyle = P.rule;
+  ctx.beginPath(); ctx.moveTo(100, 138); ctx.lineTo(W-100, 138); ctx.stroke();
+
+  // Drop-cap intro text
+  const introLines = wrapTextLines(d.intro, 56, 340, 14, 1.6);
+  const firstChar = d.intro[0];
+  const restIntro = d.intro.slice(1);
+
+  // Drop cap
+  ctx.fillStyle = P.red;
+  ctx.font = "bold 58px Georgia";
+  ctx.textAlign = "left";
+  ctx.fillText(firstChar, 56, 200);
+
+  ctx.fillStyle = P.textMid;
+  ctx.font = "italic 14.5px Georgia";
+  const capW = ctx.measureText(firstChar).width + 6;
+  const lines1 = wrapText(restIntro, 56 + capW, 164, 340 - capW, 22);
+  if (lines1 < 3) {
+    // finish remaining lines normally
+    const used = joinWordsUntilLines(restIntro, 56 + capW, 340 - capW, lines1, 22);
+    ctx.textAlign = "left";
+    const remainIdx = getWordIndexAfterLines(restIntro, 56 + capW, 340 - capW, lines1);
+    const remaining = restIntro.split(" ").slice(remainIdx).join(" ");
+    if (remaining) wrapText(remaining, 56, 164 + lines1 * 22, 340, 22);
+  }
+
+  // Pull quote box
+  const qy = 256;
+  const qx = 56;
+  const qw = W - 112;
+  ctx.fillStyle = "rgba(184,134,11,0.06)";
+  roundRect(ctx, qx, qy, qw, 80, 4);
+  ctx.fill();
+  ctx.strokeStyle = P.gold;
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(qx, qy + 8); ctx.lineTo(qx, qy + 72); ctx.stroke();
+
+  ctx.fillStyle = P.gold;
+  ctx.font = "italic 13.5px Georgia";
+  ctx.textAlign = "left";
+  wrapText(d.pullquote, qx + 18, qy + 26, qw - 26, 22);
+}
+
+function wrapTextLines(text, x, maxW, size, lhFactor) {
+  ctx.font = `${size}px Georgia`;
+  const lineH = size * lhFactor;
+  const words = text.split(" ");
+  let line = "", lines = 0;
+  words.forEach(w => {
+    const test = line + (line ? " " : "") + w;
+    if (ctx.measureText(test).width > maxW && line) { lines++; line = w; }
+    else line = test;
+  });
+  lines++;
+  return lines;
+}
+
+function joinWordsUntilLines(text, x, maxW, targetLines, lineH) { return 0; }
+function getWordIndexAfterLines(text, x, maxW, lines) {
+  const words = text.split(" ");
+  let line = "", l = 0, idx = 0;
+  for (let i = 0; i < words.length; i++) {
+    const test = line + (line ? " " : "") + words[i];
+    if (ctx.measureText(test).width > maxW && line) { l++; if (l >= lines) return i; line = words[i]; }
+    else line = test;
+  }
+  return words.length;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// ─── Text Page ───────────────────────────────────────────────────────────────
+function drawTextPage(d) {
+  drawPageBg();
+
+  const isEpilogue = d.chapter === "Epilogue";
+  const isPreface  = d.chapter === "Preface";
+
+  ctx.textAlign = "center";
+  let y = 62;
+
+  if (isEpilogue || isPreface) {
+    drawSmallOrnament(W/2, y);
+    y += 22;
+    ctx.fillStyle = P.gold;
+    ctx.font = "bold 20px Georgia";
+    ctx.fillText(d.heading, W/2, y + 16);
+    y += 38;
+    ctx.strokeStyle = P.rule;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(80, y); ctx.lineTo(W-80, y); ctx.stroke();
+    y += 20;
+  } else {
+    ctx.fillStyle = P.textLight;
+    ctx.font = "italic 11px Georgia";
+    ctx.fillText(d.chapter + "  —  " + d.heading, W/2, y);
+    y += 18;
+    ctx.strokeStyle = P.rule;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(80, y); ctx.lineTo(W-80, y); ctx.stroke();
+    y += 18;
+  }
+
+  // Body paragraphs
+  const margin = 56;
+  const maxW = W - margin * 2;
+  const fontSize = 14;
+  const lineH = 22;
+  const paraGap = 14;
+
+  ctx.fillStyle = P.text;
+  ctx.font = `${fontSize}px Georgia`;
+  ctx.textAlign = "left";
+
+  d.body.forEach((para, i) => {
+    // First word of first paragraph — small caps treatment
+    if (i === 0 && !isEpilogue && !isPreface) {
+      const words = para.split(" ");
+      const first = words[0].toUpperCase();
+      ctx.font = "bold 12px Georgia";
+      ctx.fillStyle = P.text;
+      ctx.fillText(first, margin, y);
+      const fw = ctx.measureText(first).width + 4;
+      ctx.font = `${fontSize}px Georgia`;
+      const rest = words.slice(1).join(" ");
+      const l = wrapText(first + " " + words.slice(1).join(" "), margin, y, maxW, lineH);
+      // Re-draw cleanly
+      ctx.clearRect(margin, y - fontSize - 2, maxW, (l + 1) * lineH);
+      // Actually just redraw paragraph properly
+      ctx.fillStyle = P.text;
+      ctx.font = "bold 12px Georgia";
+      ctx.fillText(first, margin, y);
+      ctx.font = `${fontSize}px Georgia`;
+      wrapText(" " + rest, margin + fw - 4, y, maxW - fw + 4, lineH);
+      const lines = wrapTextLines(para, margin, maxW, fontSize, 22/fontSize);
+      y += lines * lineH + paraGap;
+    } else {
+      ctx.fillStyle = P.text;
+      ctx.font = `${fontSize}px Georgia`;
+      // Indent
+      const indent = 20;
+      const lines = wrapText(para, margin + (i > 0 ? indent : 0), y, maxW - (i > 0 ? indent : 0), lineH);
+      y += lines * lineH + paraGap;
+    }
+  });
+
+  // Bottom ornament on epilogue
+  if (isEpilogue) {
+    drawSmallOrnament(W/2, H - 48);
+  }
+}
+
+// ─── Back Cover ───────────────────────────────────────────────────────────────
+function drawBackCover(d) {
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#1a0a2e");
+  bg.addColorStop(1, "#0f1535");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = P.goldLight;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(24, 24, W-48, H-48);
+  ctx.strokeStyle = "rgba(212,168,67,0.2)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(30, 30, W-60, H-60);
+  drawCornersOrnament(24, 24, W-48, H-48);
+
+  // Blurb box
+  ctx.fillStyle = "rgba(212,168,67,0.07)";
+  roundRect(ctx, 60, 70, W-120, 180, 6);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(212,168,67,0.2)";
+  ctx.lineWidth = 1;
+  roundRect(ctx, 60, 70, W-120, 180, 6);
+  ctx.stroke();
+
+  // Opening quote mark
+  ctx.fillStyle = P.goldLight;
+  ctx.font = "bold 48px Georgia";
+  ctx.textAlign = "left";
+  ctx.globalAlpha = 0.3;
+  ctx.fillText("\u201C", 72, 122);
+  ctx.globalAlpha = 1;
+
+  ctx.font = "italic 13.5px Georgia";
+  ctx.fillStyle = "rgba(212,168,67,0.85)";
+  ctx.textAlign = "left";
+  wrapText(d.blurb, 84, 114, W - 168, 22);
+
+  ctx.font = "11px Georgia";
+  ctx.fillStyle = "rgba(212,168,67,0.5)";
+  ctx.textAlign = "right";
+  ctx.fillText(d.attribution, W - 72, 230);
+
+  // Spine decoration
+  drawSmallOrnament(W/2, 292);
+
+  ctx.fillStyle = "rgba(212,168,67,0.55)";
+  ctx.font = "bold 17px Georgia";
+  ctx.textAlign = "center";
+  ctx.fillText(BOOK.title, W/2, 330);
+
+  ctx.font = "11px Georgia";
+  ctx.fillStyle = "rgba(212,168,67,0.35)";
+  ctx.fillText(BOOK.author, W/2, 352);
+
+  // ISBN
+  ctx.font = "10px monospace";
+  ctx.fillStyle = "rgba(212,168,67,0.25)";
+  ctx.fillText("ISBN " + d.isbn, W/2, H - 48);
+
+  // Barcode mock
+  drawBarcodeDecoration(W/2, H - 88);
+}
+
+function drawBarcodeDecoration(cx, cy) {
+  const bars = [2,1,3,1,2,1,1,2,3,1,2,1,3,2,1,1,2,1,2,3,1,2,1,1,3,2,1];
+  let x = cx - bars.reduce((a,b) => a+b*2, 0) / 2;
+  ctx.fillStyle = "rgba(212,168,67,0.2)";
+  bars.forEach(w => {
+    ctx.fillRect(x, cy, w * 2 - 1, 28);
+    x += w * 2 + 1;
+  });
+}
+
+// ─── Animation (page flip) ───────────────────────────────────────────────────
+let animating = false;
+let animProgress = 0;
+let animDir = 1; // 1 = next, -1 = prev
+let animFromPage = 0;
+let animToPage   = 0;
+const ANIM_DURATION = 320;
+let animStart = 0;
+
+function easeInOut(t) {
+  return t < 0.5 ? 2*t*t : -1+(4-2*t)*t;
+}
+
+function animateTurn(fromPage, toPage, dir) {
+  if (animating) return;
+  animating = true;
+  animFromPage = fromPage;
+  animToPage   = toPage;
+  animDir      = dir;
+  animStart    = performance.now();
+  requestAnimationFrame(animFrame);
+}
+
+function animFrame(now) {
+  const elapsed = now - animStart;
+  const t = Math.min(elapsed / ANIM_DURATION, 1);
+  const e = easeInOut(t);
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Draw destination page fully
+  drawPage(animToPage);
+
+  // Overlay the old page folding away
+  const foldX = animDir === 1
+    ? W * (1 - e)
+    : W * e;
+
+  ctx.save();
+  if (animDir === 1) {
+    ctx.beginPath();
+    ctx.rect(0, 0, foldX, H);
+    ctx.clip();
+  } else {
+    ctx.beginPath();
+    ctx.rect(foldX, 0, W - foldX, H);
+    ctx.clip();
+  }
+
+  // Draw the "from" page inside the clip
+  drawPage(animFromPage);
+
+  // Draw fold shadow
+  const shadowW = 28 * (1 - e);
+  const shadowX = animDir === 1 ? foldX - shadowW : foldX;
+  const sg = ctx.createLinearGradient(shadowX, 0, shadowX + shadowW * (animDir === 1 ? 1 : -1), 0);
+  sg.addColorStop(0,   "rgba(0,0,0,0.0)");
+  sg.addColorStop(0.5, "rgba(0,0,0,0.12)");
+  sg.addColorStop(1,   "rgba(0,0,0,0.25)");
+  ctx.fillStyle = sg;
+  ctx.fillRect(shadowX, 0, shadowW + 1, H);
+
+  ctx.restore();
+
+  if (t < 1) {
+    requestAnimationFrame(animFrame);
+  } else {
+    animating = false;
+    drawPage(animToPage);
+    updateUI();
+  }
+}
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+const btnPrev = document.getElementById("btn-prev");
+const btnNext = document.getElementById("btn-next");
+const pageInd = document.getElementById("page-indicator");
+const tocPanel = document.getElementById("toc-panel");
+const tocToggle = document.getElementById("toc-toggle");
+const tocList = document.getElementById("toc-list");
+
+function updateUI() {
+  pageInd.textContent = `Page ${currentPage + 1} / ${totalPages}`;
+  btnPrev.disabled = currentPage === 0 || animating;
+  btnNext.disabled = currentPage === totalPages - 1 || animating;
+}
+
+function goTo(targetPage, dir) {
+  if (animating || targetPage < 0 || targetPage >= totalPages) return;
+  const from = currentPage;
+  currentPage = targetPage;
+  animateTurn(from, currentPage, dir);
+}
+
+btnNext.addEventListener("click", () => goTo(currentPage + 1,  1));
+btnPrev.addEventListener("click", () => goTo(currentPage - 1, -1));
+
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight" || e.key === " ") goTo(currentPage + 1,  1);
+  if (e.key === "ArrowLeft")                    goTo(currentPage - 1, -1);
+});
+
+// TOC toggle
+tocToggle.addEventListener("click", () => {
+  tocPanel.style.display = tocPanel.style.display === "block" ? "none" : "block";
+});
+document.addEventListener("click", e => {
+  if (!tocPanel.contains(e.target) && e.target !== tocToggle) {
+    tocPanel.style.display = "none";
+  }
+});
+
+// Build TOC sidebar
+const tocEntry = BOOK.pages[1];
+if (tocEntry && tocEntry.entries) {
+  tocEntry.entries.forEach(entry => {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.innerHTML = `<span class="chapter-num">${entry.page}</span>${entry.label}`;
+    a.addEventListener("click", () => {
+      const targetIdx = entry.page - 1;
+      const dir = targetIdx > currentPage ? 1 : -1;
+      tocPanel.style.display = "none";
+      goTo(targetIdx, dir);
+    });
+    li.appendChild(a);
+    tocList.appendChild(li);
+  });
+}
+
+// ─── Touch/swipe ──────────────────────────────────────────────────────────────
+let touchStartX = 0;
+canvas.addEventListener("touchstart", e => { touchStartX = e.touches[0].clientX; }, { passive: true });
+canvas.addEventListener("touchend", e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  if (Math.abs(dx) > 40) goTo(currentPage + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+}, { passive: true });
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+drawPage(currentPage);
+updateUI();
+</script>
+</body>
+</html>
